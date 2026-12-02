@@ -1,0 +1,7 @@
+# Reworded queries for `memorcy eval` (plan/feature-semantic-search-v1.md, TASK-008).
+# Each line: a query, a tab, then the expected node ids separated by commas.
+# A prompt, decision, or tool call hit counts for the session it belongs to.
+# Write each query from a session's topic, avoiding the words of its opening prompt.
+# Labels are sessions from your own memory bank, so this file ships empty.
+# Example:
+# the web page shows a 404 after I moved my folders around	cursor::00000000-0000-0000-0000-000000000000

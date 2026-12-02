@@ -1,0 +1,7 @@
+# Keyword queries with expected sessions, for `memorcy eval`
+# (plan/feature-semantic-search-v1.md, REQ-004). Same format as paraphrase-queries.tsv, and
+# "@<project-slug> " limits a query to one project.
+# Labels are the sessions whose main subject the query names. They come from your own memory
+# bank, so this file ships empty: add lines from your sessions before running `memorcy eval`.
+# Example (query, a tab, then session ids separated by commas):
+# pgvector hnsw index	cursor::00000000-0000-0000-0000-000000000000

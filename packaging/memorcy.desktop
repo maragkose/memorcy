@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=memorcy
+Comment=Memory of your AI coding sessions
+Exec=xdg-open http://127.0.0.1:7077
+Icon=memorcy
+Terminal=false
+Categories=Development;

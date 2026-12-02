@@ -1,0 +1,11 @@
+# Pinned downloads for the .run (read by fetch.sh). The file name carries the version.
+# Node from nodejs.org SHASUMS256.txt, the .deb files from the signed apt index
+# (PGDG for PostgreSQL, the Ubuntu 26.04 archive for liburing2 and libnuma1).
+6c172a9ab6718f7b801fb5a7bd486af2ee5e32758086a04b84fcce2aa77095e6  node-v24.22.1-linux-x64.tar.xz
+f1545574e76209082717a177436478b299510c61f1ed3df015671dc552eba2f5  postgresql-18_18.6-1.pgdg26.04+2_amd64.deb
+8421b4602152394cc26b1742caecf6a7be18b181eeca5b114ce14a969af312eb  postgresql-client-18_18.6-1.pgdg26.04+2_amd64.deb
+a56bfe4843ae432e7338d0139190397db69a343412e489ae637bfb39c2d6fc30  libpq5_18.6-1.pgdg26.04+2_amd64.deb
+5d5ae6d755ad07d649489179914e3efac1bbf8e786059b7860b089c5f2e0e228  postgresql-18-pgvector_0.8.7-1.pgdg26.04+1_amd64.deb
+65be906f32eac3be8fc816eb6f2f9dbb581ebf3f00ec305ed7602796402256dd  postgresql-18-pg-textsearch_1.5.1-1.pgdg26.04+1_amd64.deb
+c0f1ed55d2eaa6e5d1224513b787c71348c6ab983e9c4178a417a7ffac3a8a00  liburing2_2.14-1_amd64.deb
+af7bc28b60948609a36719c249a89aef834812833909774538c19f9d984bef31  libnuma1_2.0.19-1build1_amd64.deb

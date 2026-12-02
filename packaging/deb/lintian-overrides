@@ -1,0 +1,3 @@
+# sharp's prebuilt libvips links its image libraries statically. transformers.js
+# loads sharp, and the text embedder never decodes an image.
+memorcy: embedded-library * [usr/lib/memorcy/node_modules/@img/sharp-libvips-linux-x64/lib/libvips-cpp.so.*]

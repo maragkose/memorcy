@@ -1,0 +1,40 @@
+# Golden queries for search parity across storage engines (plan/refactor-storage-open-license-v1.md).
+# One query per line. "@<project-slug> " limits a query to one project. Blank lines and # comments are ignored.
+# Replace these with queries taken from your own search and recall usage.
+
+# technical terms
+surrealdb schema
+pgvector hnsw index
+bm25 full text search
+RocksDB memory budget
+hybridSearch rrf
+logger info vector support
+
+# camelCase, snake_case and env-var identifiers (tokenizer parity)
+canonicalRepo
+max_calls_per_run
+MEM_DB_URL
+python uses_type edges
+cursor hooks.json failClosed
+
+# file paths
+/home/me/dev/graphdb/SPEC.md
+plan/feature-agent-benchmark-1.md
+
+# projects and features
+backlog claim agent
+graphdb rust rewrite incremental store
+acme-db architecture diagram
+kvstore e2e test
+mermaid diagrams npm
+
+# ops and troubleshooting
+systemd user service linger
+ssh tunnel workaround
+rsync remote vm
+cmake openssl not found
+neovim clipboard copy
+
+# project-scoped
+@home-me-dev-memorcy pattern inference
+@home-me-dev-graphdb deny.toml license allowlist

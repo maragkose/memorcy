@@ -1,0 +1,15 @@
+[Unit]
+Description=memorcy (database, daemon, web UI)
+After=network.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/usr/lib/memorcy
+ExecStart=/usr/lib/memorcy/run.sh start
+ExecStart=/usr/lib/memorcy/run.sh serve
+ExecStop=/usr/lib/memorcy/run.sh stop
+TimeoutStartSec=90
+
+[Install]
+WantedBy=default.target

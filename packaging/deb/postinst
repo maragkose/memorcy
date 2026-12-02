@@ -1,0 +1,13 @@
+#!/bin/sh
+# A package cannot reach user sessions, so it only says what each user runs.
+set -e
+
+if [ "$1" = "configure" ]; then
+  if [ -n "$2" ]; then
+    echo "memorcy upgraded from $2. In each user session that runs it: systemctl --user restart memorcy"
+  else
+    echo "memorcy installed. Each user runs once: memorcy setup"
+  fi
+fi
+
+exit 0

@@ -1,0 +1,15 @@
+Package: memorcy
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Max <ttt.stark@gmail.com>
+Installed-Size: @SIZE@
+Depends: libc6, libstdc++6, nodejs (>= 22), postgresql-18, postgresql-18-pgvector, postgresql-18-pg-textsearch
+Section: devel
+Priority: optional
+Description: local memory bank for AI coding sessions
+ memorcy indexes Cursor, Copilot, and VS Code sessions, notes, files, and git
+ history into a per-user PostgreSQL database. AI tools reach it over MCP, and
+ people through a CLI and a local web UI. Search matches keywords and meaning,
+ with the embedding model bundled.
+ .
+ Each user runs "memorcy setup" once after installing.

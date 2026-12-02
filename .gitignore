@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+.env
+.DS_Store
+# local data directory (if MEM_DATA_DIR points here)
+data/
+out/
