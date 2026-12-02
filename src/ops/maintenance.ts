@@ -72,7 +72,7 @@ export async function doctor(store: Store, cfg: Config): Promise<DoctorReport> {
       filesIntervalMs: cfg.files.intervalMs,
       enrich: cfg.enrich,
       embed: store.embeddings.model ? `${cfg.embed} (${store.embeddings.model})` : cfg.embed,
-      mdc: cfg.mdc.enabled ? cfg.mdc.path : "(disabled)",
+      mdc: [cfg.mdc.enabled && cfg.mdc.path, cfg.mdc.claude.enabled && cfg.mdc.claude.path, cfg.mdc.grok.enabled && cfg.mdc.grok.path].filter(Boolean).join(", ") || "(disabled)",
     },
   };
 }

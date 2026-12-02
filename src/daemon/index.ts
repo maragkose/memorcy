@@ -8,7 +8,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { loadConfig, reloadConfig } from "../core/config.ts";
+import { digestEnabled, loadConfig, reloadConfig } from "../core/config.ts";
 import { openStore } from "../store/index.ts";
 import { buildAdapters } from "../adapters/registry.ts";
 import { buildEnrichment } from "../enrichment/registry.ts";
@@ -27,6 +27,12 @@ import { prune } from "../ops/maintenance.ts";
 import { prune as pruneArchive, snapshotNow } from "../archive/index.ts";
 import { log } from "../core/log.ts";
 import { MaintenanceJobs } from "./jobs.ts";
+
+// A third-party parser (pdf.js inside pdf-parse) can leave a rejected promise nobody awaits when it
+// meets a malformed file. Node would end the daemon on it; one bad file must not.
+process.on("unhandledRejection", (reason) => {
+  log.warn("unhandled rejection (ignored)", reason instanceof Error ? reason.message : String(reason).slice(0, 300));
+});
 
 async function main(): Promise<void> {
   const cfg = loadConfig();
@@ -93,7 +99,7 @@ async function main(): Promise<void> {
           }))
           .catch((e) => log.warn("backlog refresh failed", e));
       }
-      if (updated > 0 && cfg.mdc.enabled) await exportSafe();
+      if (updated > 0 && digestEnabled(cfg)) await exportSafe();
       void enricher.sweep();
       void embedJob();
     } finally {
@@ -141,7 +147,7 @@ async function main(): Promise<void> {
   const patternsSafe = async () => {
     try {
       await computePatterns(store, cfg);
-      if (cfg.mdc.enabled) await exportSafe();
+      if (digestEnabled(cfg)) await exportSafe();
     } catch (e) {
       log.warn("pattern recompute failed", e);
     }
@@ -181,7 +187,7 @@ async function main(): Promise<void> {
   // (a safety net in case nothing changed but the file was removed/edited).
   // Checked every minute so an interval saved in the UI applies without a restart.
   let mdcTimer: NodeJS.Timeout | undefined;
-  if (cfg.mdc.enabled) {
+  if (digestEnabled(cfg)) {
     const exportJob = () => jobs.run("export", async () => { await exportSafe(); });
     await exportJob();
     mdcTimer = setInterval(() => {

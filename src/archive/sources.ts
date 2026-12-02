@@ -4,6 +4,7 @@
  */
 import os from "node:os";
 import path from "node:path";
+import { appSupport } from "../core/config.ts";
 
 export interface ArchiveSource {
   id: string;
@@ -56,7 +57,7 @@ export function archiveSources(home = os.homedir()): ArchiveSource[] {
     {
       id: "cursor-state",
       label: "Cursor editor state (composer, bubbles, checkpoints)",
-      root: path.join(home, ".config/Cursor/User"),
+      root: path.join(appSupport(home), "Cursor/User"),
       include: (rel) => {
         const p = parts(rel);
         if (rel === "globalStorage/state.vscdb") return true;
@@ -83,7 +84,7 @@ export function archiveSources(home = os.homedir()): ArchiveSource[] {
     {
       id: "vscode-copilot",
       label: "VS Code Copilot Chat",
-      root: path.join(home, ".config/Code/User"),
+      root: path.join(appSupport(home), "Code/User"),
       include: (rel) => {
         const p = parts(rel);
         if (p[0] === "globalStorage") return p[1] === "github.copilot-chat";
@@ -109,6 +110,21 @@ export function archiveSources(home = os.homedir()): ArchiveSource[] {
       sessionKey: (rel) => {
         const p = parts(rel);
         return p[0] === "projects" && p.length === 3 && p[2]!.endsWith(".jsonl") ? `claude::${p[2]!.slice(0, -6)}` : null;
+      },
+    },
+    {
+      id: "grok",
+      label: "Grok CLI sessions",
+      root: path.join(home, ".grok"),
+      // Conversation and metadata only: the session dirs also hold system prompts, tool schemas and locks.
+      include: (rel) => {
+        const p = parts(rel);
+        return p[0] === "sessions" && p.length >= 4 && ["summary.json", "chat_history.jsonl", "updates.jsonl", "plan.json"].includes(p[p.length - 1]!);
+      },
+      skipDir: (rel) => parts(rel)[0] !== "sessions",
+      sessionKey: (rel) => {
+        const p = parts(rel);
+        return p[0] === "sessions" && p.length === 4 ? `grok::${p[2]}` : null;
       },
     },
   ];

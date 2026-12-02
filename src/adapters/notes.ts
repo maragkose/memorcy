@@ -139,7 +139,12 @@ export class NotesSource {
       }
       const parse = mod.default ?? mod;
       const buf = await fsp.readFile(file);
-      const out = await parse(buf);
+      // A malformed PDF can make the parser hang as well as fail; give up on it after a minute.
+      let timer: NodeJS.Timeout | undefined;
+      const out = await Promise.race([
+        parse(buf),
+        new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("pdf parse timed out")), 60_000); timer.unref?.(); }),
+      ]).finally(() => clearTimeout(timer));
       return normalize(String(out?.text ?? ""));
     } catch (e) {
       log.debug(`notes: failed to parse pdf ${file}`, e);

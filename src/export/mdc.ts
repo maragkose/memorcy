@@ -54,10 +54,54 @@ export async function exportMdc(store: Store, cfg: Config): Promise<string> {
       if (rows.length) projectPatterns.set(project, rows);
     }
   }
-  const body = render(sessions, globalPatterns, projectPatterns);
-  await writeAtomic(cfg.mdc.path, body);
-  log.info(`mdc digest written (${sessions.length} sessions, ${globalPatterns.length} patterns) -> ${cfg.mdc.path}`);
-  return cfg.mdc.path;
+  const written: string[] = [];
+  if (cfg.mdc.enabled) {
+    await writeAtomic(cfg.mdc.path, render(sessions, globalPatterns, projectPatterns));
+    written.push(cfg.mdc.path);
+  }
+  const plain = render(sessions, globalPatterns, projectPatterns, false);
+  if (cfg.mdc.claude.enabled) {
+    await writeAtomic(cfg.mdc.claude.path, plain);
+    await ensureBlock(cfg.mdc.claude.claudeMd, `@${path.relative(path.dirname(cfg.mdc.claude.claudeMd), cfg.mdc.claude.path)}`);
+    written.push(cfg.mdc.claude.path);
+  }
+  if (cfg.mdc.grok.enabled) {
+    await ensureBlock(cfg.mdc.grok.path, fitChars(plain, cfg.mdc.grok.maxChars, await outsideBlock(cfg.mdc.grok.path)));
+    written.push(cfg.mdc.grok.path);
+  }
+  log.info(`digest written (${sessions.length} sessions, ${globalPatterns.length} patterns) -> ${written.join(", ") || "(no target enabled)"}`);
+  return written.join(", ");
+}
+
+const BLOCK_START = "<!-- memorcy:start (generated; do not edit between the markers) -->";
+const BLOCK_END = "<!-- memorcy:end -->";
+
+/** Put `content` between the memorcy markers in `file`, keeping everything outside them. */
+async function ensureBlock(file: string, content: string): Promise<void> {
+  const old = await fsp.readFile(file, "utf8").catch(() => "");
+  const block = `${BLOCK_START}\n${content.trim()}\n${BLOCK_END}`;
+  const s = old.indexOf(BLOCK_START);
+  const e = old.indexOf(BLOCK_END);
+  const next = s >= 0 && e > s
+    ? old.slice(0, s) + block + old.slice(e + BLOCK_END.length)
+    : `${old}${old && !old.endsWith("\n") ? "\n" : ""}${old ? "\n" : ""}${block}\n`;
+  if (next !== old) await writeAtomic(file, next);
+}
+
+/** Characters of `file` outside the managed block. */
+async function outsideBlock(file: string): Promise<number> {
+  const old = await fsp.readFile(file, "utf8").catch(() => "");
+  const s = old.indexOf(BLOCK_START);
+  const e = old.indexOf(BLOCK_END);
+  return s >= 0 && e > s ? old.length - (e + BLOCK_END.length - s) : old.length;
+}
+
+/** `text` cut at a line boundary to fit what is left of `max` after `used` characters and the markers. */
+function fitChars(text: string, max: number, used: number): string {
+  const room = max - used - BLOCK_START.length - BLOCK_END.length - 4;
+  if (text.length <= room) return text;
+  const cut = text.slice(0, Math.max(0, room)).replace(/\n[^\n]*$/, "");
+  return `${cut}\n_(digest cut to fit; \`memorcy search\` has the rest)_`;
 }
 
 function patternLine(p: PatternHit): string {
@@ -85,14 +129,19 @@ function render(
   sessions: DigestSession[],
   patterns: PatternHit[] = [],
   projectPatterns: Map<string, PatternHit[]> = new Map(),
+  frontmatter = true,
 ): string {
   const generated = new Date().toISOString();
   const header = [
-    "---",
-    "description: Auto-generated context memory of recent AI coding sessions. Managed by memorcy — do not edit by hand.",
-    "alwaysApply: true",
-    "---",
-    "",
+    ...(frontmatter
+      ? [
+        "---",
+        "description: Auto-generated context memory of recent AI coding sessions. Managed by memorcy — do not edit by hand.",
+        "alwaysApply: true",
+        "---",
+        "",
+      ]
+      : []),
     "# Context Memory",
     "",
     `_Auto-generated ${generated}. Recent work across your projects, so this session knows the history._`,
@@ -129,7 +178,7 @@ function render(
     lines.push("");
   }
   lines.push(
-    "_To search deeper history, use the **memorcy** skill (CLI/MCP: `recall`, `search`, `resume`, `ask`)._",
+    "_To search deeper history, use the memorcy MCP tools (`memory_search`, `session_resume`, `memory_get`) or the CLI: `memorcy search \"<topic>\"`._",
     "",
   );
   return lines.join("\n");
@@ -196,4 +245,11 @@ async function writeAtomic(target: string, content: string): Promise<void> {
 /** Remove the generated file (e.g. on uninstall). */
 export async function removeMdc(cfg: Config): Promise<void> {
   if (fs.existsSync(cfg.mdc.path)) await fsp.rm(cfg.mdc.path);
+  if (fs.existsSync(cfg.mdc.claude.path)) await fsp.rm(cfg.mdc.claude.path);
+  for (const file of [cfg.mdc.claude.claudeMd, cfg.mdc.grok.path]) {
+    const old = await fsp.readFile(file, "utf8").catch(() => "");
+    const s = old.indexOf(BLOCK_START);
+    const e = old.indexOf(BLOCK_END);
+    if (s >= 0 && e > s) await writeAtomic(file, (old.slice(0, s) + old.slice(e + BLOCK_END.length)).replace(/\n{3,}/g, "\n\n").trim() + "\n");
+  }
 }

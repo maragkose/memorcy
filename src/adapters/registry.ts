@@ -6,6 +6,7 @@ import type { Config } from "../core/config.ts";
 import type { SourceAdapter } from "./types.ts";
 import { CursorAdapter } from "./cursor.ts";
 import { ClaudeAdapter } from "./claude.ts";
+import { GrokAdapter } from "./grok.ts";
 import { CopilotAdapter } from "./copilot.ts";
 import { VscodeCopilotAdapter } from "./vscode-copilot.ts";
 
@@ -14,6 +15,7 @@ const FACTORIES: Record<string, (cfg: Config) => SourceAdapter> = {
   copilot: (cfg) => new CopilotAdapter(cfg),
   "vscode-copilot": (cfg) => new VscodeCopilotAdapter(cfg),
   claude: (cfg) => new ClaudeAdapter(cfg),
+  grok: (cfg) => new GrokAdapter(cfg),
 };
 
 /** Adapters enabled by `MEM_INGEST_SOURCES`. Disabled ones are never constructed. */
@@ -26,5 +28,5 @@ export function getAdapter(cfg: Config, id: string): SourceAdapter | undefined {
   return FACTORIES[id]?.(cfg);
 }
 
-/** Whether an adapter finds sessions yet; stubs are listed but find nothing. */
-export const STUB_ADAPTERS = new Set(["claude"]);
+/** Whether an adapter finds sessions yet; none today. */
+export const STUB_ADAPTERS = new Set<string>();

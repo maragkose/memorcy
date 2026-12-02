@@ -11,7 +11,7 @@ import test from "node:test";
 import { CopilotAdapter } from "../src/adapters/copilot.ts";
 import { VscodeCopilotAdapter, readSession } from "../src/adapters/vscode-copilot.ts";
 import { buildAdapters, getAdapter } from "../src/adapters/registry.ts";
-import { parseIngestSources, SESSION_ADAPTERS } from "../src/core/config.ts";
+import { appSupport, parseIngestSources, SESSION_ADAPTERS } from "../src/core/config.ts";
 import { backfill } from "../src/ingest/backfill.ts";
 import { search } from "../src/core/queries.ts";
 import { snapshotNow } from "../src/archive/index.ts";
@@ -191,7 +191,7 @@ test("MEM_INGEST_SOURCES picks the adapters that run", () => {
   assert.deepEqual(parseIngestSources(""), [...SESSION_ADAPTERS]);
   assert.deepEqual(parseIngestSources("none"), []);
   assert.deepEqual(parseIngestSources("vscode-copilot, cursor"), ["cursor", "vscode-copilot"]);
-  assert.throws(() => parseIngestSources("cursor,copliot"), /unknown MEM_INGEST_SOURCES id: copliot \(known: cursor, copilot, vscode-copilot, claude\)/);
+  assert.throws(() => parseIngestSources("cursor,copliot"), /unknown MEM_INGEST_SOURCES id: copliot \(known: cursor, copilot, vscode-copilot, claude, grok\)/);
 
   const cfg = { sources: { cursorHome: "/nonexistent", copilotHome: "/nonexistent", vscodeUser: "/nonexistent" }, ingest: { sources: ["copilot"] } };
   assert.deepEqual([...buildAdapters(cfg).keys()], ["copilot"]);
@@ -241,7 +241,7 @@ test("reingest reads sessions deleted at the source from the archive", { skip: p
   t.after(() => store.close());
   const root = await tmp(t, "reingest");
   const { home } = copilotHome(root);
-  const user = vscodeUser(path.join(root, ".config"));
+  const user = vscodeUser(appSupport(root)); // ~/.config on Linux, ~/Library/Application Support on macOS
   const cfg = {
     sources: { copilotHome: home, vscodeUser: user },
     dataDir: root,

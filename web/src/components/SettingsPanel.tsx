@@ -10,7 +10,8 @@ const SESSION_SOURCES: Array<{ id: string; label: string }> = [
   { id: "cursor", label: "Cursor" },
   { id: "copilot", label: "GitHub Copilot CLI" },
   { id: "vscode-copilot", label: "VS Code Copilot Chat" },
-  { id: "claude", label: "Claude Code (not implemented yet)" },
+  { id: "claude", label: "Claude Code" },
+  { id: "grok", label: "Grok CLI" },
 ];
 
 function rootsText(roots: string[]): string {

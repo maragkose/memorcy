@@ -25,8 +25,10 @@ const LAYOUT: Record<string, string> = {
   "cursor-chats": "cursor/chats",
   "copilot-cli": "copilot",
   "vscode-copilot": "vscode",
+  claude: "claude",
+  grok: "grok",
 };
-const ARCHIVED_TOOLS = new Set(["cursor", "copilot", "vscode-copilot"]);
+const ARCHIVED_TOOLS = new Set(["cursor", "copilot", "vscode-copilot", "claude", "grok"]);
 
 export interface ReingestResult {
   key: string;
@@ -80,7 +82,7 @@ async function withArchivedSession<T>(cfg: Config, key: string, at: Date | undef
   const tmp = path.join(cfg.dataDir, "tmp", `reingest-${process.pid}-${Date.now()}`);
   try {
     for (const { entry } of files) await reader.materialize(entry, path.join(tmp, LAYOUT[entry.s]!, ...entry.p.split("/")));
-    const sources = { ...cfg.sources, cursorHome: path.join(tmp, "cursor"), copilotHome: path.join(tmp, "copilot"), vscodeUser: path.join(tmp, "vscode") };
+    const sources = { ...cfg.sources, cursorHome: path.join(tmp, "cursor"), copilotHome: path.join(tmp, "copilot"), vscodeUser: path.join(tmp, "vscode"), claudeHome: path.join(tmp, "claude"), grokHome: path.join(tmp, "grok") };
     const adapter = getAdapter({ ...cfg, sources }, tool)!;
     const ref = await find(adapter, sessionId);
     if (!ref) throw new Error(`${key}: archived files found, but the ${tool} adapter reads no session from them`);
