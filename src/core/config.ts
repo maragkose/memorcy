@@ -61,12 +61,24 @@ function applyEnvFile(mode: "fill" | "overwrite"): void {
   }
 }
 
+/** `true`/`false` as set; unset means `auto`, which is the fallback (the tool is installed). */
+function autoFlag(key: string, auto: boolean): boolean {
+  const v = process.env[key];
+  if (v === undefined || v === "" || v === "auto") return auto;
+  return v !== "false";
+}
+
 function env(key: string, fallback = ""): string {
   const v = process.env[key];
   return v === undefined || v === "" ? fallback : v;
 }
 
 const home = os.homedir();
+
+/** Where GUI apps keep their user data: `~/Library/Application Support` on macOS, `~/.config` elsewhere. */
+export function appSupport(homeDir: string = home): string {
+  return process.platform === "darwin" ? path.join(homeDir, "Library", "Application Support") : path.join(homeDir, ".config");
+}
 
 export type EnrichMode = "deterministic" | "ollama" | "openai" | "gemini";
 export type EmbedMode = "none" | "ollama" | "transformers";
@@ -80,10 +92,11 @@ export interface Config {
   ollama: { url: string; model: string; embedModel: string };
   sources: {
     cursorHome: string; // ~/.cursor
-    cursorConfig: string; // ~/.config/Cursor
+    cursorConfig: string; // ~/.config/Cursor (Linux), ~/Library/Application Support/Cursor (macOS)
     claudeHome: string; // ~/.claude
+    grokHome: string; // ~/.grok
     copilotHome: string; // ~/.copilot
-    vscodeUser: string; // ~/.config/Code/User
+    vscodeUser: string; // ~/.config/Code/User (Linux), ~/Library/Application Support/Code/User (macOS)
     homeDir: string;
   };
   /**
@@ -95,8 +108,12 @@ export interface Config {
   };
   /** Rules-file injection: no-MCP fallback that any session reads automatically. */
   mdc: {
-    enabled: boolean;
+    enabled: boolean; // Cursor rule; on by default only when ~/.cursor exists
     path: string; // target .mdc (always-applied)
+    /** Claude Code: a `memorcy.md` next to CLAUDE.md, imported with `@memorcy.md`. On when ~/.claude exists. */
+    claude: { enabled: boolean; path: string; claudeMd: string };
+    /** Grok CLI: a managed block in the global `AGENTS.md`, which Grok caps at 10,000 characters. On when ~/.grok exists. */
+    grok: { enabled: boolean; path: string; maxChars: number };
     limit: number; // max sessions in the digest
     intervalMs: number; // daemon re-export cadence
   };
@@ -193,7 +210,7 @@ function csv(value: string): string[] {
 
 const DEFAULT_EXTS = ".md,.markdown,.txt,.org,.rst,.pdf";
 const DEFAULT_IGNORE =
-  "node_modules,.git,.cache,.local,.config,.ssh,.gnupg,.npm,.cargo,.rustup,.venv,venv,__pycache__,dist,build,.next,target,.Trash,snap";
+  "node_modules,.git,.cache,.local,.config,.ssh,.gnupg,.npm,.cargo,.rustup,.venv,venv,__pycache__,dist,build,.next,target,.Trash,snap,Library,Applications,.docker,.orbstack,.colima,.lima,.gradle,.m2,.bun,.deno,.pyenv,.rbenv,.nvm,.volta,.pnpm-store,.yarn,.grok,Movies,Music,Pictures";
 
 function extsOf(value: string): string[] {
   return csv(value).map((e) => (e.startsWith(".") ? e : `.${e}`).toLowerCase());
@@ -203,6 +220,8 @@ export function loadConfig(): Config {
   loadEnvFile();
   const dataDir = env("MEM_DATA_DIR", path.join(home, ".local", "share", "memorcy"));
   const embed = env("MEM_EMBED", "transformers") as EmbedMode;
+  const claudeHome = env("MEM_CLAUDE_HOME", path.join(home, ".claude"));
+  const grokHome = env("MEM_GROK_HOME", path.join(home, ".grok"));
   const ollamaEmbedModel = env("MEM_OLLAMA_EMBED_MODEL", "nomic-embed-text");
   return {
     // Unix socket only; 5442 keeps clear of the system cluster and graphdb on 5432.
@@ -222,18 +241,29 @@ export function loadConfig(): Config {
     },
     sources: {
       cursorHome: env("MEM_CURSOR_HOME", path.join(home, ".cursor")),
-      cursorConfig: path.join(home, ".config", "Cursor"),
-      claudeHome: path.join(home, ".claude"),
+      cursorConfig: path.join(appSupport(), "Cursor"),
+      claudeHome: env("MEM_CLAUDE_HOME", path.join(home, ".claude")),
+      grokHome: env("MEM_GROK_HOME", path.join(home, ".grok")),
       copilotHome: env("MEM_COPILOT_HOME", path.join(home, ".copilot")),
-      vscodeUser: env("MEM_VSCODE_USER_DIR", path.join(home, ".config", "Code", "User")),
+      vscodeUser: env("MEM_VSCODE_USER_DIR", path.join(appSupport(), "Code", "User")),
       homeDir: home,
     },
     cursor: {
       skipPrefixes: skipPrefixesFromEnv(),
     },
     mdc: {
-      enabled: env("MEM_MDC", "true") !== "false",
-      path: env("MEM_MDC_PATH", path.join(home, ".cursor", "rules", "memorcy.mdc")),
+      enabled: autoFlag("MEM_MDC", fs.existsSync(env("MEM_CURSOR_HOME", path.join(home, ".cursor")))),
+      path: env("MEM_MDC_PATH", path.join(env("MEM_CURSOR_HOME", path.join(home, ".cursor")), "rules", "memorcy.mdc")),
+      claude: {
+        enabled: autoFlag("MEM_MDC_CLAUDE", fs.existsSync(claudeHome)),
+        path: env("MEM_MDC_CLAUDE_PATH", path.join(claudeHome, "memorcy.md")),
+        claudeMd: path.join(claudeHome, "CLAUDE.md"),
+      },
+      grok: {
+        enabled: autoFlag("MEM_MDC_GROK", fs.existsSync(grokHome)),
+        path: env("MEM_MDC_GROK_PATH", path.join(grokHome, "AGENTS.md")),
+        maxChars: Number(env("MEM_MDC_GROK_MAX_CHARS", "9000")),
+      },
       limit: Number(env("MEM_MDC_LIMIT", "12")),
       intervalMs: Number(env("MEM_MDC_INTERVAL_MS", "3600000")), // 1 h
     },
@@ -302,6 +332,11 @@ export function loadConfig(): Config {
   };
 }
 
+/** Whether any digest target (Cursor rule, Claude Code, Grok) is on. */
+export function digestEnabled(cfg: Config): boolean {
+  return cfg.mdc.enabled || cfg.mdc.claude.enabled || cfg.mdc.grok.enabled;
+}
+
 /** Keys the web UI may read and write. Secrets and DB credentials stay out. */
 const INGEST_ENV_KEYS = [
   "MEM_NOTES",
@@ -360,7 +395,7 @@ function normalizePrefix(raw: string): string {
 }
 
 /** Session adapter ids, in the order the daemon runs them. */
-export const SESSION_ADAPTERS = ["cursor", "copilot", "vscode-copilot", "claude"] as const;
+export const SESSION_ADAPTERS = ["cursor", "copilot", "vscode-copilot", "claude", "grok"] as const;
 
 /** `MEM_INGEST_SOURCES`: empty means every adapter, `none` means no adapter. */
 export function parseIngestSources(raw: string): string[] {

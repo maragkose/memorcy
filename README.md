@@ -121,6 +121,36 @@ Both packages keep the config in `~/.config/memorcy/memorcy.env` and the data in
 `~/.local/share/memorcy`. Build them from a clean checkout with
 `packaging/build.sh deb|run|all`. Output goes to `out/`.
 
+### macOS (Apple Silicon or Intel)
+
+Supported from source. Homebrew has Node and PostgreSQL 18 with pgvector; `pg_textsearch`
+has no formula, so build a release tag against the Homebrew PostgreSQL:
+
+```bash
+brew install node@24 postgresql@18 pgvector
+git clone --branch v1.6.0 --depth 1 https://github.com/timescale/pg_textsearch.git /tmp/pgts && cd /tmp/pgts
+make PG_CONFIG=/opt/homebrew/opt/postgresql@18/bin/pg_config
+make install PG_CONFIG=/opt/homebrew/opt/postgresql@18/bin/pg_config
+
+cd /path/to/memorcy
+./install.sh --yes --no-systemd --no-mcp   # deps, build, .env, ~/.local/bin/memorcy
+(cd web && npm install && npm run build)    # the web UI
+./run.sh bootstrap                          # cluster, schema, backfill of every tool's sessions
+./run.sh cli setup --yes                    # MCP for Claude Code / Grok / Cursor + launchd login agent
+```
+
+`run.sh` finds the keg-only Homebrew Node and PostgreSQL itself. The login agent is
+`~/Library/LaunchAgents/com.memorcy.agent.plist` (`launchctl bootout gui/$UID/com.memorcy.agent` removes it).
+
+**Sessions read:** Cursor (`~/.cursor`), Claude Code (`~/.claude/projects`), Grok CLI
+(`~/.grok/sessions`), Copilot CLI, VS Code Copilot Chat (`~/Library/Application Support/Code/User`).
+Each is on when its adapter is in `MEM_INGEST_SOURCES` (default: all) and finds nothing if the tool is absent.
+
+**Digest, per tool** (each turns on by itself when the tool's home directory exists; `MEM_MDC`,
+`MEM_MDC_CLAUDE`, `MEM_MDC_GROK` = `true|false|auto`): Cursor gets `~/.cursor/rules/memorcy.mdc`;
+Claude Code gets `~/.claude/memorcy.md`, imported from `~/.claude/CLAUDE.md`; Grok gets a managed
+block in `~/.grok/AGENTS.md`, cut to fit Grok's 10,000-character limit.
+
 ### From source
 
 ```bash

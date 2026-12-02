@@ -15,7 +15,7 @@
 #   ./run.sh cli <cmd> [args...]     Run a CLI command (search, notes, files, pin, doctor, …)
 #   ./run.sh status                  Show what's running
 #   ./run.sh logs [db|daemon|serve]  Tail a service log (Ctrl-C to exit)
-#   ./run.sh bootstrap               init schema + backfill Cursor sessions
+#   ./run.sh bootstrap               init schema + backfill sessions of every supported tool
 #   ./run.sh -h | --help             Show this help
 
 set -euo pipefail
@@ -29,6 +29,11 @@ resolve_paths() {
   RUN_DIR="${DATA_DIR}/run"
   PG_DATA="${DATA_DIR}/pg/data"
   PG_RUN="${DATA_DIR}/pg/run"
+  # A data dir on an external volume must not be created on the boot disk when the volume is not mounted.
+  if [[ "$DATA_DIR" == /Volumes/* ]]; then
+    local vol="/Volumes/$(echo "${DATA_DIR#/Volumes/}" | cut -d/ -f1)"
+    [[ -d "$vol" ]] || die "$vol is not mounted; memorcy keeps its data in $DATA_DIR. Mount it and retry."
+  fi
 }
 
 # ----- output helpers -----
@@ -54,15 +59,24 @@ config_file() {
 
 # Load the config if present. Variables already exported win, as in the Node processes.
 load_env() {
-  local envf saved
+  local envf line key i
+  local -a keep_k=() keep_v=()
   envf="$(config_file)"
   [[ -f "$envf" ]] || return 0
-  saved="$(export -p | sed -n 's/^declare -x /declare -gx /p')"
+  # Remember the variables the caller already set, so they win over the file.
+  # (Portable to macOS's bash 3.2: no `declare -g`, no `source <(...)`.)
+  while IFS= read -r line; do
+    key="${line%%=*}"; key="${key//[[:space:]]/}"
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    if [[ -n "${!key+x}" ]]; then keep_k+=("$key"); keep_v+=("${!key}"); fi
+  done < <(grep -vE '^[[:space:]]*(#|$)' "$envf")
   set -a
   # shellcheck disable=SC1090
-  source <(grep -vE '^\s*(#|$)' "$envf")
+  eval "$(grep -vE '^[[:space:]]*(#|$)' "$envf")"
   set +a
-  eval "$saved"
+  if [[ ${#keep_k[@]} -gt 0 ]]; then
+    for i in "${!keep_k[@]}"; do export "${keep_k[$i]}=${keep_v[$i]}"; done
+  fi
 }
 
 # Config with defaults (after load_env).
@@ -77,9 +91,23 @@ resolve_config() {
     PG_BIN="$bundled"
     export PG_LIB="$SCRIPT_DIR/pgsql/lib"
   fi
+  if [[ -z "${PG_BIN:-}" && "$(uname -s)" == "Darwin" ]]; then
+    # Homebrew's postgresql@18 is keg-only, so it is not on PATH.
+    local prefix
+    for prefix in /opt/homebrew /usr/local; do
+      [[ -x "$prefix/opt/postgresql@18/bin/pg_ctl" ]] && { PG_BIN="$prefix/opt/postgresql@18/bin"; break; }
+    done
+  fi
   PG_BIN="${PG_BIN:-/usr/lib/postgresql/18/bin}"
   export PG_BIN
-  NODE="node"
+  NODE="$(command -v node || true)"
+  if [[ -z "$NODE" && "$(uname -s)" == "Darwin" ]]; then
+    local cand
+    for cand in /opt/homebrew/opt/node@24/bin/node /opt/homebrew/opt/node@22/bin/node /opt/homebrew/bin/node /usr/local/bin/node; do
+      [[ -x "$cand" ]] && { NODE="$cand"; break; }
+    done
+  fi
+  NODE="${NODE:-node}"
   [[ -x "$SCRIPT_DIR/node/bin/node" ]] && NODE="$SCRIPT_DIR/node/bin/node"
   SERVE_HOST="${MEM_SERVE_HOST:-127.0.0.1}"
   SERVE_PORT="${MEM_SERVE_PORT:-7077}"
@@ -263,8 +291,12 @@ cmd_bootstrap() {
   start_db
   info "Initializing schema"
   cli init
-  info "Backfilling Cursor sessions (this can take a few minutes)"
-  cli backfill --tool cursor
+  # An adapter whose tool is not installed finds no sessions and finishes at once.
+  local tool
+  for tool in cursor claude grok copilot vscode-copilot; do
+    info "Backfilling $tool sessions (this can take a few minutes)"
+    cli backfill --tool "$tool" || warn "backfill of $tool failed; the daemon retries on its next pass"
+  done
   ok "bootstrap complete"
 }
 

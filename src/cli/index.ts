@@ -3,7 +3,7 @@
  *
  * Usage:
  *   memorcy init
- *   memorcy backfill --tool cursor|copilot|vscode-copilot
+ *   memorcy backfill --tool cursor|copilot|vscode-copilot|claude|grok
  *   memorcy adapters
  *   memorcy search "postgres schema" [--project <slug>] [--tool shell|read|edit|...]
  *   memorcy resume --project <slug>
@@ -40,6 +40,13 @@ import { archiveCommand, parseAt } from "./archive.ts";
 import { reingestDeleted, reingestSession } from "../ingest/reingest.ts";
 import { log } from "../core/log.ts";
 import { setup } from "../ops/setup.ts";
+
+/** Homebrew's `Cellar/node@24/24.1.0/bin/node` changes on every upgrade; `opt/node@24/bin/node` does not. */
+function stableNodePath(p: string): string {
+  const m = /^(.*)\/Cellar\/([^/]+)\/[^/]+\/bin\/node$/.exec(p);
+  const stable = m ? `${m[1]}/opt/${m[2]}/bin/node` : p;
+  return fs.existsSync(stable) ? stable : p;
+}
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -108,9 +115,9 @@ async function main(): Promise<void> {
       appDir: REPO_ROOT,
       configPath: envFilePath(),
       // The package wrappers set this to their stable path (/usr/bin/memorcy, ~/.local/bin/memorcy).
-      launcher: process.env.MEMORCY_LAUNCHER ? [process.env.MEMORCY_LAUNCHER] : [process.execPath, ...process.execArgv, fileURLToPath(import.meta.url)],
-      mcp: !flags["no-mcp"] && (await ask("Register the memorcy MCP server in ~/.cursor/mcp.json?")),
-      service: !flags["no-service"] && (await ask("Start memorcy at login (systemd user service)?")),
+      launcher: process.env.MEMORCY_LAUNCHER ? [process.env.MEMORCY_LAUNCHER] : [stableNodePath(process.execPath), ...process.execArgv, fileURLToPath(import.meta.url)],
+      mcp: !flags["no-mcp"] && (await ask("Register the memorcy MCP server with the AI tools found (Cursor, Claude Code, Grok)?")),
+      service: !flags["no-service"] && (await ask("Start memorcy at login (launchd agent on macOS, systemd user service on Linux)?")),
       xdgConfigHome: process.env.XDG_CONFIG_HOME || undefined,
     });
     for (const s of steps) console.log(`${s.step.padEnd(9)} ${s.status.padEnd(8)} ${s.detail}`);
@@ -536,7 +543,7 @@ async function main(): Promise<void> {
           "  --version                 print the version",
           "  service start|stop|restart|status|logs [db|daemon|serve|all]",
           "                            manage the database, daemon, and web UI (run.sh)",
-          "  mcp                       run the MCP server on stdio (for ~/.cursor/mcp.json)",
+          "  mcp                       run the MCP server on stdio (for Cursor, Claude Code, Grok)",
           "  setup [--yes] [--no-mcp] [--no-service]",
           "                            per-user setup: config, MCP entry, login service",
           "  init                      initialize schema",

@@ -102,10 +102,11 @@ function fakeApp(t, { postgres = true } = {}) {
   const calls = [];
   const exec = (cmd, args) => {
     calls.push([cmd, ...args].join(" "));
+    if (cmd === "claude" || cmd === "grok") return { status: 1, stdout: "" }; // neither CLI installed
     if (cmd === "loginctl" && args[0] === "show-user") return { status: 0, stdout: "Linger=yes\n" };
     return { status: cmd === "pg_lsclusters" ? 1 : 0, stdout: "" };
   };
-  const opts = { home, appDir: app, configPath: path.join(home, ".config/memorcy/memorcy.env"), launcher: ["/opt/bin/memorcy"], mcp: true, service: true, exec };
+  const opts = { home, appDir: app, configPath: path.join(home, ".config/memorcy/memorcy.env"), launcher: ["/opt/bin/memorcy"], mcp: true, service: true, platform: "linux", exec };
   return { home, app, calls, opts };
 }
 

@@ -4,7 +4,8 @@
 #
 # Steps: check prerequisites -> install npm deps -> build -> create .env + data dir
 #        -> check PostgreSQL 18 + extensions -> memorcy setup (registers MCP with
-#        Cursor and starts at login via a systemd user service, asking for each).
+#        Cursor / Claude Code / Grok, whichever are installed, and starts at login:
+#        a launchd agent on macOS, a systemd user service on Linux; asks for each).
 #
 # Usage:
 #   ./install.sh [options]
@@ -21,6 +22,18 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
 NODE_MIN_MAJOR=22
 DATA_DIR="${HOME}/.local/share/memorcy"
+OS="$(uname -s)"
+
+# Homebrew's node@N and postgresql@18 are keg-only: look for them when not on PATH.
+if [[ "$OS" == "Darwin" ]]; then
+  for _p in /opt/homebrew /usr/local; do
+    for _d in "$_p/opt/node@24/bin" "$_p/opt/node@22/bin" "$_p/bin"; do
+      [[ -d "$_d" ]] && PATH="$PATH:$_d"
+    done
+  done
+  unset _p _d
+  export PATH
+fi
 
 # ----- options -----
 SETUP_FLAGS=()
@@ -55,7 +68,7 @@ parse_args() {
 
 check_node() {
   info "Checking Node.js (>= ${NODE_MIN_MAJOR}) and npm"
-  command -v node >/dev/null 2>&1 || die "node not found. Install Node.js >= ${NODE_MIN_MAJOR}."
+  command -v node >/dev/null 2>&1 || die "node not found. Install Node.js >= ${NODE_MIN_MAJOR}$([[ "$OS" == Darwin ]] && echo " (brew install node@24)")."
   command -v npm  >/dev/null 2>&1 || die "npm not found. Install npm."
   local major
   major="$(node -p 'process.versions.node.split(".")[0]')"
@@ -96,6 +109,14 @@ setup_env() {
 # Postgres 18 with pgvector and pg_textsearch. run.sh creates the cluster on first start.
 check_postgres() {
   local bin="${PG_BIN:-/usr/lib/postgresql/18/bin}" ext=/usr/share/postgresql/18/extension missing=()
+  if [[ "$OS" == "Darwin" ]]; then
+    local prefix
+    for prefix in /opt/homebrew /usr/local; do
+      if [[ -x "$prefix/opt/postgresql@18/bin/pg_ctl" ]]; then
+        bin="${PG_BIN:-$prefix/opt/postgresql@18/bin}"; ext="$prefix/share/postgresql@18/extension"; break
+      fi
+    done
+  fi
   info "Checking PostgreSQL 18, pgvector, and pg_textsearch"
   [[ -x "$bin/pg_ctl" ]] || missing+=("postgresql-18")
   [[ -f "$ext/vector.control" ]] || missing+=("postgresql-18-pgvector")
@@ -103,6 +124,15 @@ check_postgres() {
   if [[ ${#missing[@]} -eq 0 ]]; then
     ok "postgres $("$bin/postgres" --version | awk '{print $3}'), pg_textsearch $(sed -nE "s/^default_version = '(.*)'/\1/p" "$ext/pg_textsearch.control")"
   else
+    if [[ "$OS" == "Darwin" ]]; then
+      cat >&2 <<EOF
+${C_WARN}Missing: ${missing[*]}${C_RESET}
+  brew install postgresql@18 pgvector
+pg_textsearch has no Homebrew formula; build a release tag against postgresql@18:
+  git clone --branch v1.6.0 --depth 1 https://github.com/timescale/pg_textsearch.git && cd pg_textsearch
+  make PG_CONFIG=${bin}/pg_config && make install PG_CONFIG=${bin}/pg_config
+EOF
+    else
     cat >&2 <<EOF
 ${C_WARN}Missing: ${missing[*]}${C_RESET}
 pg_textsearch comes from the PostgreSQL apt repository (PGDG). Set it up once, then install:
@@ -110,6 +140,7 @@ pg_textsearch comes from the PostgreSQL apt repository (PGDG). Set it up once, t
   sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
   sudo apt install postgresql-18 postgresql-18-pgvector postgresql-18-pg-textsearch
 EOF
+    fi
   fi
   # Installing postgresql-18 creates a system cluster on 5432, which graphdb's container needs.
   if command -v pg_lsclusters >/dev/null 2>&1 && pg_lsclusters --no-header 2>/dev/null | awk '$3 == 5432 && $4 == "online"' | grep -q .; then
@@ -117,6 +148,16 @@ EOF
     warn "if graphdb needs 5432: sudo pg_dropcluster --stop 18 main  (or: sudo systemctl disable --now postgresql)"
   fi
   [[ ${#missing[@]} -eq 0 ]] || die "memorcy needs the packages above"
+}
+
+# A `memorcy` command for a source checkout (the packages install their own). Skipped if one exists.
+install_launcher() {
+  local bin="${HOME}/.local/bin/memorcy"
+  if [[ -e "$bin" ]]; then ok "$bin exists (left untouched)"; return; fi
+  mkdir -p "${HOME}/.local/bin"
+  printf '#!/usr/bin/env bash\nexec "%s/run.sh" cli "$@"\n' "$SCRIPT_DIR" >"$bin"
+  chmod +x "$bin"
+  ok "installed $bin (make sure ~/.local/bin is on your PATH)"
 }
 
 # Config, the MCP entry, and the login service: the same step a package runs.
@@ -132,7 +173,7 @@ ${C_OK}Installation complete.${C_RESET}
 
 Next steps (via run.sh — the lifecycle manager):
   cd ${SCRIPT_DIR}
-  1. Bootstrap (starts DB, inits schema, backfills your Cursor sessions):
+  1. Bootstrap (starts DB, inits schema, backfills the sessions of every supported tool):
        ./run.sh bootstrap
   2. Start the daemon (live capture + enrichment + always-apply digest):
        ./run.sh start daemon      # or: ./run.sh start all
@@ -145,13 +186,14 @@ EOF
   cat <<EOF
 
 If you enabled the login service, the database, the daemon, and the web UI start
-when you log in. Stop or restart them with: systemctl --user stop|restart memorcy
+when you log in. Stop or restart them with: ./run.sh stop|restart
 EOF
   cat <<EOF
 
-The daemon writes an always-apply digest to ~/.cursor/rules/memorcy.mdc,
-so any Cursor chat sees recent history with no MCP required. If you also
-registered MCP, restart Cursor to expose the memory tools (see doc/ARCHITECTURE.md §8).
+The daemon writes an always-apply digest for each tool it finds: ~/.cursor/rules/memorcy.mdc
+(Cursor), ~/.claude/memorcy.md imported from CLAUDE.md (Claude Code), and a managed block in
+~/.grok/AGENTS.md (Grok), so a new chat sees recent history with no MCP required. If you also
+registered MCP, restart the tool to expose the memory tools (see doc/ARCHITECTURE.md §8).
 EOF
 }
 
@@ -163,6 +205,7 @@ main() {
   build_project
   setup_env
   check_postgres
+  install_launcher
   run_setup
   print_next_steps
 }
